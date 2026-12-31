@@ -7,10 +7,12 @@ import {
   HeadContent,
   Scripts,
 } from "@tanstack/react-router";
-import { useEffect, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
+import { Analytics } from "@vercel/analytics/react";
 
 import appCss from "../styles.css?url";
 import { reportAppError } from "../lib/error-reporting";
+import { CONSENT_EVENT, readConsent } from "../lib/cookie-consent";
 import { CookieConsent } from "../components/CookieConsent";
 import { Toaster } from "@/components/ui/sonner";
 
@@ -134,6 +136,29 @@ import { AuthProvider } from "../lib/auth-context";
 import { CartProvider } from "../lib/cart-context";
 import { CartDrawer } from "../components/CartDrawer";
 
+function hasAnalyticsConsent() {
+  return readConsent()?.categories.analytics === true;
+}
+
+function SiteAnalytics() {
+  const [consented, setConsented] = useState(false);
+
+  useEffect(() => {
+    const syncConsent = () => setConsented(hasAnalyticsConsent());
+    window.addEventListener(CONSENT_EVENT, syncConsent);
+    window.addEventListener("storage", syncConsent);
+    syncConsent();
+    return () => {
+      window.removeEventListener(CONSENT_EVENT, syncConsent);
+      window.removeEventListener("storage", syncConsent);
+    };
+  }, []);
+
+  return consented ? (
+    <Analytics beforeSend={(event) => (hasAnalyticsConsent() ? event : null)} />
+  ) : null;
+}
+
 function RootComponent() {
   const { queryClient } = Route.useRouteContext();
 
@@ -147,6 +172,7 @@ function RootComponent() {
             <CartDrawer />
             <CookieConsent />
             <Toaster position="top-right" />
+            <SiteAnalytics />
           </CartProvider>
         </AuthProvider>
       </I18nProvider>
