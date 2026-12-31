@@ -7,11 +7,12 @@ import {
   HeadContent,
   Scripts,
 } from "@tanstack/react-router";
-import { useEffect, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { Analytics } from "@vercel/analytics/react";
 
 import appCss from "../styles.css?url";
 import { reportAppError } from "../lib/error-reporting";
+import { CONSENT_EVENT, readConsent } from "../lib/cookie-consent";
 import { CookieConsent } from "../components/CookieConsent";
 import { Toaster } from "@/components/ui/sonner";
 
@@ -48,10 +49,10 @@ function ErrorComponent({ error, reset }: { error: Error; reset: () => void }) {
     <div className="flex min-h-screen items-center justify-center bg-background px-4">
       <div className="max-w-md text-center">
         <h1 className="text-xl font-semibold tracking-tight text-foreground">
-          This page didn't load
+          La page n’a pas pu se charger
         </h1>
         <p className="mt-2 text-sm text-muted-foreground">
-          Something went wrong on our end. You can try refreshing or head back home.
+          Un incident temporaire est survenu. Vous pouvez réessayer ou revenir à l’accueil.
         </p>
         <div className="mt-6 flex flex-wrap justify-center gap-2">
           <button
@@ -61,13 +62,13 @@ function ErrorComponent({ error, reset }: { error: Error; reset: () => void }) {
             }}
             className="inline-flex items-center justify-center rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90"
           >
-            Try again
+            Réessayer
           </button>
           <a
             href="/"
             className="inline-flex items-center justify-center rounded-md border border-input bg-background px-4 py-2 text-sm font-medium text-foreground transition-colors hover:bg-accent"
           >
-            Go home
+            Retour à l’accueil
           </a>
         </div>
       </div>
@@ -132,6 +133,31 @@ function RootShell({ children }: { children: ReactNode }) {
 
 import { I18nProvider } from "../lib/i18n";
 import { AuthProvider } from "../lib/auth-context";
+import { CartProvider } from "../lib/cart-context";
+import { CartDrawer } from "../components/CartDrawer";
+
+function hasAnalyticsConsent() {
+  return readConsent()?.categories.analytics === true;
+}
+
+function SiteAnalytics() {
+  const [consented, setConsented] = useState(false);
+
+  useEffect(() => {
+    const syncConsent = () => setConsented(hasAnalyticsConsent());
+    window.addEventListener(CONSENT_EVENT, syncConsent);
+    window.addEventListener("storage", syncConsent);
+    syncConsent();
+    return () => {
+      window.removeEventListener(CONSENT_EVENT, syncConsent);
+      window.removeEventListener("storage", syncConsent);
+    };
+  }, []);
+
+  return consented ? (
+    <Analytics beforeSend={(event) => (hasAnalyticsConsent() ? event : null)} />
+  ) : null;
+}
 
 function RootComponent() {
   const { queryClient } = Route.useRouteContext();
@@ -140,11 +166,14 @@ function RootComponent() {
     <QueryClientProvider client={queryClient}>
       <I18nProvider>
         <AuthProvider>
-          {/* Required: nested routes render here. Removing <Outlet /> breaks all child routes. */}
-          <Outlet />
-          <CookieConsent />
-          <Toaster position="top-right" />
-          <Analytics />
+          <CartProvider>
+            {/* Required: nested routes render here. Removing <Outlet /> breaks all child routes. */}
+            <Outlet />
+            <CartDrawer />
+            <CookieConsent />
+            <Toaster position="top-right" />
+            <SiteAnalytics />
+          </CartProvider>
         </AuthProvider>
       </I18nProvider>
     </QueryClientProvider>
